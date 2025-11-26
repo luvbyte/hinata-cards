@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cards</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/gsap.min.js"
+      integrity="sha512-NcZdtrT77bJr4STcmsGAESr06BYGE8woZdSdEgqnpyqac7sugNO+Tr4bGwGF3MsnEkGKhU2KL2xh6Ec+BqsaHA=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    ></script>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <script type="module">
+      import * as THREE from "three";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+      import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+      import { FontLoader } from "three/addons/loaders/FontLoader.js";
+      import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
+
+      let scene, camera, renderer, controls;
+      let cards = [];
+      let globalRotation = 0;
+      let raycaster = new THREE.Raycaster();
+      let mouse = new THREE.Vector2();
+      let selectedCard = null;
+      let isFullscreen = false;
+
+      // Images
+      const imageLinks = [
+        "https://i.postimg.cc/0jdgvy18/1.jpg",
+        "https://i.postimg.cc/8kdxjc9m/2.jpg",
+        "https://i.postimg.cc/fW71Jy14/3.jpg",
+        "https://i.postimg.cc/nVKNCrNJ/4.jpg",
+        "https://i.postimg.cc/HnS2XqQX/5.jpg",
+        "https://i.postimg.cc/7P1jfhjx/6.jpg",
+        "https://i.postimg.cc/2jdgVygf/7.jpg",
+        "https://i.postimg.cc/c17PrCP1/8.jpg",
+        "https://i.postimg.cc/Wb2CrjP1/9.jpg",
+        "https://i.postimg.cc/J41vJmWG/10.jpg"
+      ];
+
+      init();
+      animate();
+
+      function init() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1e1e1e);
+
+        camera = new THREE.PerspectiveCamera(
+          60,
+          window.innerWidth / window.innerHeight,
+          0.1,
+          2000
+        );
+        camera.position.set(0, 180, 600);
+        camera.lookAt(0, 0, 0);
+
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          powerPreference: "high-performance"
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.3;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        document.body.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+        dirLight.position.set(300, 300, 300);
+        scene.add(ambientLight, dirLight);
+
+        controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enablePan = false;
+        controls.minDistance = 300;
+        controls.maxDistance = 1200;
+        controls.minPolarAngle = Math.PI / 4;
+        controls.maxPolarAngle = Math.PI / 2;
+
+        const cardCount = imageLinks.length;
+        const loader = new THREE.TextureLoader();
+        const radius = Math.min(window.innerWidth, window.innerHeight) / 3.5;
+
+        for (let i = 0; i < cardCount; i++) {
+          const placeholder = loader.load(imageLinks[i]); // Load your image
+          const geometry = new RoundedBoxGeometry(45, 60, 5, 4, 3);
+          const material = new THREE.MeshStandardMaterial({
+            map: placeholder,
+            roughness: 0.5,
+            metalness: 0.3
+          });
+          const mesh = new THREE.Mesh(geometry, material);
+
+          const group = new THREE.Group();
+          group.add(mesh);
+          scene.add(group);
+
+          const angleOffset = (i / cardCount) * Math.PI * 2;
+
+          // Initial position and rotation
+          group.position.x = Math.cos(angleOffset) * radius;
+          group.position.z = Math.sin(angleOffset) * radius;
+          group.position.y = 0;
+          group.rotation.y = -angleOffset + Math.PI / 2;
+
+          cards.push({ mesh, group, radius, angleOffset });
+        }
+
+        const fontLoader = new FontLoader();
+        fontLoader.load(
+          "https://threejs.org/examples/fonts/helvetiker_regular.typeface.json",
+          font => {
+            const textGeo = new TextGeometry("(•.•) HINATA !!!", {
+              font: font,
+              size: 10,
+              height: 1,
+              curveSegments: 12,
+              bevelEnabled: false
+            });
+            textGeo.center();
+            const textMat = new THREE.MeshStandardMaterial({
+              color: 0xffffff,
+              metalness: 0.4,
+              roughness: 0.3
+            });
+            const textMesh = new THREE.Mesh(textGeo, textMat);
+            textMesh.rotation.x = -Math.PI / 2;
+            scene.add(textMesh);
+          }
+        );
+
+        window.addEventListener("resize", onWindowResize);
+        window.addEventListener("click", onClick);
+      }
+
+      function onWindowResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+
+      function onClick(event) {
+        mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObjects(cards.map(c => c.mesh));
+
+        if (intersects.length > 0) {
+          const clickedMesh = intersects[0].object;
+          const clickedCard = cards.find(c => c.mesh === clickedMesh);
+
+          if (selectedCard && selectedCard !== clickedMesh) {
+            returnToOrbit(cards.find(c => c.mesh === selectedCard));
+          }
+
+          if (selectedCard === clickedMesh) {
+            returnToOrbit(clickedCard);
+            selectedCard = null;
+            isFullscreen = false;
+          } else {
+            popCard(clickedCard);
+            selectedCard = clickedMesh;
+            isFullscreen = true;
+          }
+        } else if (isFullscreen && selectedCard) {
+          returnToOrbit(cards.find(c => c.mesh === selectedCard));
+          selectedCard = null;
+          isFullscreen = false;
+        }
+      }
+
+      function popCard(card) {
+        gsap.to(card.group.position, {
+          x: 0,
+          y: 150,
+          z: 0,
+          duration: 0.8,
+          ease: "power2.out"
+        });
+        gsap.to(card.group.rotation, { x: 0, y: 0, z: 0, duration: 0.8 });
+        gsap.to(card.group.scale, {
+          x: 1.5,
+          y: 1.5,
+          z: 1.5,
+          duration: 0.8,
+          ease: "power2.out"
+        });
+        card.group.lookAt(camera.position);
+      }
+
+      function returnToOrbit(card) {
+        const angle = globalRotation + card.angleOffset;
+        gsap.to(card.group.position, {
+          x: Math.cos(angle) * card.radius,
+          y: 0,
+          z: Math.sin(angle) * card.radius,
+          duration: 0.8,
+          ease: "power2.out"
+        });
+        gsap.to(card.group.rotation, {
+          y: -angle + Math.PI / 2,
+          x: 0,
+          z: 0,
+          duration: 0.8,
+          ease: "power2.out"
+        });
+        gsap.to(card.group.scale, {
+          x: 1,
+          y: 1,
+          z: 1,
+          duration: 0.8,
+          ease: "power2.out"
+        });
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        globalRotation += 0.002;
+
+        cards.forEach(c => {
+          if (selectedCard !== c.mesh) {
+            const angle = globalRotation + c.angleOffset;
+            c.group.position.x = Math.cos(angle) * c.radius;
+            c.group.position.z = Math.sin(angle) * c.radius;
+            c.group.rotation.y = -angle + Math.PI / 2;
+          }
+        });
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+    </script>
+  </body>
+</html>
